@@ -1,0 +1,55 @@
+## Project Settings
+# 忽略所有以 DONT_GIT_ 开头的文件
+DONT_GIT_*
+
+# Byte-compiled files
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environment directories
+venv/
+env/
+.venv/
+
+# Secrets
+.env
+**/.env
+
+# Generated example outputs
+examples/**/output/
+
+# PyCharm project files
+.idea/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+
+# Python-specific files
+*.log
+*.pot
+
+# C extensions
+*.so
+
+# Test and coverage
+.coverage
+coverage.xml
+.pytest_cache/
+.hypothesis/
+
+# PyInstaller
+*.spec
+
+# mypy
+.mypy_cache/
+
+# jupyter notebooks checkpoints
+.ipynb_checkpoints/
+
+# VS Code settings
+.vscode/

@@ -1,0 +1,4 @@
+# Runtime dependency of the core widget. tkinter ships with CPython (stdlib).
+pandas>=2.0
+# Optional: needed only for the ExcelIOPlugin (install via `pip install -e .[excel]`)
+# openpyxl>=3.1

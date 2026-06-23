@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "infinity-treeview"
+dynamic = ["version"]
+description = "A virtual-scrolling Tkinter table widget with hooks, selection modes and composition-based plugins"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "周暘恩", email = "chouyangen0401@ntu.edu.tw" },
+    { name = "Anthony Chou", email = "mi.anthony.chou@gmail.com" },
+]
+# The core widget is DataFrame-backed, so pandas is a real core dependency.
+# tkinter ships with CPython (stdlib) and is not listed here.
+dependencies = [
+    "pandas>=2.0",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "infinity_treeview._version.__version__" }
+
+[project.optional-dependencies]
+# Excel import/export plugin (ExcelIOPlugin) needs an openpyxl backend.
+excel = [
+    "openpyxl>=3.1",
+]
+
+# Development helpers (tests, formatting).
+dev = [
+    "pytest>=7.0",
+    "black>=24.0",
+]
+
+# Everything (excel + dev).
+all = [
+    "openpyxl>=3.1",
+    "pytest>=7.0",
+    "black>=24.0",
+]
+
+[project.scripts]
+# infinity-treeview -V / --version
+infinity-treeview = "infinity_treeview.cli:main"

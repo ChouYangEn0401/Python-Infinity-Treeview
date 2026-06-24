@@ -1,4 +1,5 @@
 # Runtime dependency of the core widget. tkinter ships with CPython (stdlib).
+# Checkboxes are drawn on tk.Canvas (core/widgets.py) — no third-party UI dep.
 pandas>=2.0
 # Optional: needed only for the ExcelIOPlugin (install via `pip install -e .[excel]`)
 # openpyxl>=3.1

@@ -41,6 +41,9 @@ class InfinityTable(tk.Frame):
         selection_mode: Union[SelectionMode, str] = SelectionMode.SINGLE,
         data_name: str = "(unnamed table)",
         entire_table_width: int = 600,
+        show_index: bool = False,
+        index_mode: str = "label",
+        index_width: int = 64,
         plugins: Sequence = (),
         hooks: Optional[Dict[str, Callable]] = None,
         strict_hooks: bool = False,
@@ -50,7 +53,12 @@ class InfinityTable(tk.Frame):
 
         # -- services / state -------------------------------------------
         self.hooks = HookRegistry(strict=strict_hooks)
-        self.model = TableDataModel(data, headers)
+        # show_index preserves the caller's df.index as a label index; off keeps
+        # the historical reset_index(drop=True) normalisation.
+        self.show_index = bool(show_index)
+        self._index_mode = self._coerce_index_mode(index_mode)
+        self.index_width = int(index_width)
+        self.model = TableDataModel(data, headers, preserve_index=self.show_index)
         self.selection = SelectionManager(selection_mode)
         self.visible_rows = int(visible_rows)
         self.start_index = 0
@@ -145,7 +153,8 @@ class InfinityTable(tk.Frame):
     ) -> bool:
         """Replace the whole dataset. Returns False if a ``before_set_data``
         hook cancelled the update."""
-        new_df = TableDataModel.to_dataframe(data, headers)
+        new_df = TableDataModel.to_dataframe(
+            data, headers, preserve_index=self.model.preserve_index)
         piped = self.hooks.pipe(Events.BEFORE_SET_DATA, new_df, self.model.df)
         if piped is CANCEL:
             return False
@@ -187,6 +196,64 @@ class InfinityTable(tk.Frame):
     def clear_selection(self) -> None:
         self.selection.clear()
         self.refresh()
+
+    # ===================================================================
+    # index / row lookup API
+    # ===================================================================
+    @staticmethod
+    def _coerce_index_mode(mode: str) -> str:
+        mode = str(mode).lower()
+        if mode not in ("label", "position"):
+            raise ValueError("index_mode 必須是 'label' 或 'position'")
+        return mode
+
+    @property
+    def index_mode(self) -> str:
+        return self._index_mode
+
+    @property
+    def index_labels(self) -> List[Any]:
+        """The current label index (``df.index``) as a plain list."""
+        return self.model.index_labels
+
+    def index_text(self, data_idx: int) -> str:
+        """Rendered gutter text for the row at positional offset *data_idx*."""
+        if self._index_mode == "position":
+            return str(data_idx)
+        return self.format_cell(self.model.label_at(data_idx))
+
+    def set_index_mode(self, mode: str) -> None:
+        """Switch the gutter between ``'label'`` (df.index) and ``'position'``
+        (0..n-1). Only repaints — no rebuild needed."""
+        new_mode = self._coerce_index_mode(mode)
+        if new_mode != self._index_mode:
+            self._index_mode = new_mode
+            self.refresh()
+
+    def set_show_index(self, show: bool) -> None:
+        """Show / hide the left index gutter at runtime. Note: this does not
+        retro-actively un-reset an index that was dropped while ``show_index``
+        was off — pass ``show_index=True`` at construction (or re-``set_data``)
+        to keep label values."""
+        show = bool(show)
+        if show == self.show_index:
+            return
+        self.show_index = show
+        self.model.preserve_index = show
+        self.view.rebuild_columns()
+        self.refresh()
+
+    def get_row(self, label: Any) -> pd.Series:
+        """Return the row whose **index label** equals *label* (``df.loc``).
+
+        With ``show_index`` off the index is a plain ``0..n-1`` range, so this
+        coincides with positional lookup. May return a DataFrame if labels are
+        non-unique (pandas semantics)."""
+        return self.model.df.loc[label]
+
+    def get_row_at(self, position: int) -> pd.Series:
+        """Return the row at positional offset *position* (``df.iloc``)."""
+        return self.model.df.iloc[position]
 
     # ===================================================================
     # rendering helpers used by the view

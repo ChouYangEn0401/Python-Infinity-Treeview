@@ -4,6 +4,13 @@ Holds *only* generic table data + per-column pixel widths + the scroll-window
 math. **No GUI, no application-specific logic.** Column order is simply
 ``df.columns`` (pandas already keeps it ordered), so no extra ordering
 structure is needed.
+
+The model is purely **read-only** over the data: it never writes to cell
+values, so the DataFrame you hand in is not mutated. By default it normalises
+input with ``reset_index(drop=True)`` (a fresh object). Set ``preserve_index``
+to keep your ``df.index`` as a *label index* — internal access still uses
+positional ``iloc`` everywhere, so selection / scrolling are unaffected, while
+``label_at`` / ``df.loc`` can resolve those labels.
 """
 from __future__ import annotations
 
@@ -19,10 +26,12 @@ class TableDataModel:
         headers: Optional[List[str]] = None,
         *,
         default_column_px: int = 150,
+        preserve_index: bool = False,
     ):
         self._df: pd.DataFrame = pd.DataFrame()
         self.column_widths: dict[str, int] = {}
         self.default_column_px = default_column_px
+        self.preserve_index = bool(preserve_index)
         self.set_dataframe(data, headers, keep_widths=False)
 
     # -- data ------------------------------------------------------------
@@ -30,12 +39,18 @@ class TableDataModel:
     def to_dataframe(
         data: Union[pd.DataFrame, List[Any], None],
         headers: Optional[List[str]] = None,
+        *,
+        preserve_index: bool = False,
     ) -> pd.DataFrame:
-        """Normalise any accepted input into a fresh DataFrame (no mutation)."""
+        """Normalise any accepted input into a DataFrame (no mutation).
+
+        With ``preserve_index`` the caller's ``df.index`` is kept as the label
+        index; otherwise the index is reset to a fresh ``0..n-1`` range.
+        """
         if data is None:
             return pd.DataFrame(columns=headers or [])
         if isinstance(data, pd.DataFrame):
-            return data.reset_index(drop=True)
+            return data if preserve_index else data.reset_index(drop=True)
         if not headers:
             raise ValueError("若 data 不是 DataFrame，請提供 headers")
         return pd.DataFrame(data, columns=headers)
@@ -49,6 +64,21 @@ class TableDataModel:
     @property
     def headers(self) -> List[str]:
         return list(self._df.columns)
+
+    @property
+    def index_labels(self) -> List[Any]:
+        """The current label index (``df.index``) as a plain list."""
+        return list(self._df.index)
+
+    @property
+    def index_name(self) -> str:
+        """Display name for the index gutter header."""
+        name = self._df.index.name
+        return str(name) if name is not None else "#"
+
+    def label_at(self, pos: int) -> Any:
+        """The index label of the row at positional offset *pos* (``iloc``)."""
+        return self._df.index[pos]
 
     @property
     def nrows(self) -> int:
@@ -65,7 +95,7 @@ class TableDataModel:
         *,
         keep_widths: bool = True,
     ) -> None:
-        new_df = self.to_dataframe(data, headers)
+        new_df = self.to_dataframe(data, headers, preserve_index=self.preserve_index)
 
         old_widths = dict(self.column_widths) if keep_widths else {}
         self._df = new_df

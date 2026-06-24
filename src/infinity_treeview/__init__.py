@@ -21,6 +21,7 @@ from .core import (
     HookRegistry,
     Events,
     CANCEL,
+    Checkbox,
     TablePlugin,
     HeaderDecorator,
     HeaderCheckboxPlugin,
@@ -40,6 +41,8 @@ __all__ = [
     "HookRegistry",
     "Events",
     "CANCEL",
+    # reusable themed widgets
+    "Checkbox",
     # plugins
     "TablePlugin",
     "HeaderDecorator",

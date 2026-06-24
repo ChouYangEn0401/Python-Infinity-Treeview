@@ -8,6 +8,7 @@ from .hooks import CANCEL, Events, HookRegistry
 from .model import TableDataModel
 from .selection import SelectionManager, SelectionMode
 from .table import InfinityTable
+from .widgets import Checkbox
 from .plugins import (
     ExcelIOPlugin,
     HeaderCheckboxPlugin,
@@ -23,6 +24,7 @@ __all__ = [
     "HookRegistry",
     "Events",
     "CANCEL",
+    "Checkbox",
     "TablePlugin",
     "HeaderDecorator",
     "HeaderCheckboxPlugin",

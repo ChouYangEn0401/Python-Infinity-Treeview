@@ -14,10 +14,10 @@ reject a toggle (the checkbox reverts).
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
 from typing import Callable, Dict, Optional
 
 from ..hooks import CANCEL, Events
+from ..widgets import Checkbox
 from .base import HeaderDecorator, TablePlugin
 
 
@@ -33,7 +33,7 @@ class HeaderCheckboxPlugin(TablePlugin, HeaderDecorator):
         self._vars: Dict[str, tk.BooleanVar] = {}
         self._cells: list[tk.Widget] = []
         self._select_all_var = tk.BooleanVar(value=False)
-        self._select_all_chk: Optional[ttk.Checkbutton] = None
+        self._select_all_chk: Optional[Checkbox] = None
         self._suspend = False  # guard against select-all re-entrancy
 
     # -- TablePlugin -----------------------------------------------------
@@ -43,7 +43,7 @@ class HeaderCheckboxPlugin(TablePlugin, HeaderDecorator):
         if self._on_change_ctor is not None:
             table.on(Events.ON_HEADER_CHECKBOX_CHANGE, self._on_change_ctor)
 
-        self._select_all_chk = ttk.Checkbutton(
+        self._select_all_chk = Checkbox(
             table.toolbar, text=self.select_all_text,
             variable=self._select_all_var, command=self._on_select_all_click)
         table.add_toolbar_widget(self._select_all_chk, side="left")
@@ -63,12 +63,13 @@ class HeaderCheckboxPlugin(TablePlugin, HeaderDecorator):
         for col_idx, col in enumerate(columns):
             cell = tk.Frame(data_frame, bg=self.HEADER_BG)
             cell.grid(row=0, column=content_grid_column(col_idx), sticky="nsew")
-            chk = ttk.Checkbutton(
+            chk = Checkbox(
                 cell, text=str(col), variable=self._vars[col],
+                bg=self.HEADER_BG,
                 command=lambda c=col: self._on_user_click(c))
             chk.pack(side="left", anchor="w", padx=2)
             bind_scroll(cell)
-            bind_scroll(chk)
+            chk.bind_scroll(bind_scroll)
             self._cells.append(cell)
         self._sync_select_all()
 

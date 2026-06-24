@@ -8,7 +8,10 @@ stateful.
 Grid geometry is computed in **exactly one place** here, which is what keeps
 header / data / decorator rows aligned:
 
-    data column ``c``  ->  content at grid col ``2*c``, resize bar at ``2*c+1``
+    index gutter       ->  grid cols 0 (label) + 1 (spacer) when ``show_index``;
+                           otherwise no gutter and the offset is 0
+    data column ``c``  ->  content at grid col ``g + 2*c``, resize bar at
+                           ``g + 2*c + 1`` where ``g`` is the gutter offset
     header row index   ->  ``controller.top_band_rows`` (0, or 1 if a header
                            decorator such as the checkbox band is attached)
     visible row ``i``  ->  grid row ``header_row + 1 + i``
@@ -25,6 +28,7 @@ class VirtualTableView:
     ADJUSTER_WIDTH = 4
     HEADER_BG = "#dddddd"
     SELECTED_BG = "#cce5ff"
+    GUTTER_BG = "#f0f0f0"
     PAD_X = 5
     PAD_Y = 5
 
@@ -41,18 +45,26 @@ class VirtualTableView:
         self.resize_bars: List[tk.Frame] = []
         self.rows: List[List[tk.Label]] = []
 
+        # optional left index gutter
+        self.gutter_header: Optional[tk.Label] = None
+        self.gutter_corner: Optional[tk.Frame] = None
+        self.gutter_labels: List[tk.Label] = []
+
         self._default_bg = "SystemButtonFace"
         self._char_px = 7
         self._resize_state = None  # (start_x, col_idx, start_width)
 
     # -- geometry helpers ------------------------------------------------
-    @staticmethod
-    def content_grid_column(col_idx: int) -> int:
-        return col_idx * 2
+    @property
+    def gutter_grid_cols(self) -> int:
+        """Grid columns consumed by the index gutter (0 or 2)."""
+        return 2 if self.c.show_index else 0
 
-    @staticmethod
-    def resize_grid_column(col_idx: int) -> int:
-        return col_idx * 2 + 1
+    def content_grid_column(self, col_idx: int) -> int:
+        return self.gutter_grid_cols + col_idx * 2
+
+    def resize_grid_column(self, col_idx: int) -> int:
+        return self.gutter_grid_cols + col_idx * 2 + 1
 
     @property
     def header_row(self) -> int:
@@ -109,6 +121,8 @@ class VirtualTableView:
         headers = self.c.model.headers
         header_row = self.header_row
 
+        self._build_gutter_header()
+
         for col_idx, name in enumerate(headers):
             content_col = self.content_grid_column(col_idx)
             resize_col = self.resize_grid_column(col_idx)
@@ -126,6 +140,8 @@ class VirtualTableView:
             bar.bind("<B1-Motion>", self._on_resize_drag)
             self._bind_scroll(bar)
             self.resize_bars.append(bar)
+
+        self._build_gutter_rows()
 
         for i in range(self.c.visible_rows):
             row_labels = []
@@ -152,6 +168,48 @@ class VirtualTableView:
         self.data_frame.update_idletasks()
         self._on_dataframe_configure()
 
+    # -- index gutter ----------------------------------------------------
+    def _build_gutter_header(self) -> None:
+        if not self.c.show_index:
+            return
+        header_row = self.header_row
+        if header_row > 0:  # a top band exists -> fill the corner cell
+            self.gutter_corner = tk.Frame(self.data_frame, bg=self.HEADER_BG)
+            self.gutter_corner.grid(row=0, column=0, rowspan=header_row,
+                                    sticky="nsew")
+            self._bind_scroll(self.gutter_corner)
+        self.gutter_header = tk.Label(
+            self.data_frame, text=self.c.model.index_name, bg=self.HEADER_BG,
+            borderwidth=1, relief="raised")
+        self.gutter_header.grid(row=header_row, column=0, sticky="nsew")
+        self._bind_scroll(self.gutter_header)
+
+    def _build_gutter_rows(self) -> None:
+        self.gutter_labels = []
+        if not self.c.show_index:
+            return
+        header_row = self.header_row
+        for i in range(self.c.visible_rows):
+            label = tk.Label(self.data_frame, text="", borderwidth=1,
+                             relief="solid", bg=self.GUTTER_BG)
+            label.grid(row=header_row + 1 + i, column=0, sticky="nsew")
+            label.bind("<Button-1>", lambda e, vi=i: self.c.on_row_click(vi))
+            self._bind_scroll(label)
+            self.gutter_labels.append(label)
+
+    def _destroy_gutter_header(self) -> None:
+        if self.gutter_corner is not None:
+            self.gutter_corner.destroy()
+            self.gutter_corner = None
+        if self.gutter_header is not None:
+            self.gutter_header.destroy()
+            self.gutter_header = None
+
+    def _destroy_gutter_rows(self) -> None:
+        for label in self.gutter_labels:
+            label.destroy()
+        self.gutter_labels = []
+
     def rebuild_columns(self) -> None:
         for label in self.header_labels:
             label.destroy()
@@ -160,6 +218,8 @@ class VirtualTableView:
         for row_labels in self.rows:
             for label in row_labels:
                 label.destroy()
+        self._destroy_gutter_header()
+        self._destroy_gutter_rows()
         if self.c.header_decorator is not None:
             self.c.header_decorator.clear()
         self.build_columns()
@@ -169,6 +229,8 @@ class VirtualTableView:
             for label in row_labels:
                 label.destroy()
         self.rows = []
+        self._destroy_gutter_rows()
+        self._build_gutter_rows()
         header_row = self.header_row
         for i in range(self.c.visible_rows):
             row_labels = []
@@ -188,6 +250,14 @@ class VirtualTableView:
 
     # -- widths ----------------------------------------------------------
     def apply_column_widths(self) -> None:
+        if self.c.show_index:
+            self.data_frame.grid_columnconfigure(0, minsize=self.c.index_width)
+            self.data_frame.grid_columnconfigure(1, minsize=2)
+            chars = self._px_to_chars(self.c.index_width)
+            if self.gutter_header is not None:
+                self.gutter_header.config(width=chars)
+            for label in self.gutter_labels:
+                label.config(width=chars)
         for col_idx, name in enumerate(self.c.model.headers):
             px = self.c.model.get_width(name)
             chars = self._px_to_chars(px)
@@ -213,6 +283,13 @@ class VirtualTableView:
             row_labels = self.rows[visual_idx]
             selected = data_idx is not None and selection.is_selected(data_idx)
             bg = self.SELECTED_BG if selected else self._default_bg
+            if self.gutter_labels:
+                gutter = self.gutter_labels[visual_idx]
+                if data_idx is None:
+                    gutter.config(text="", bg=self.GUTTER_BG)
+                else:
+                    gutter.config(text=self.c.index_text(data_idx),
+                                  bg=self.SELECTED_BG if selected else self.GUTTER_BG)
             if row is None:
                 for label in row_labels:
                     label.config(text="", bg=bg)

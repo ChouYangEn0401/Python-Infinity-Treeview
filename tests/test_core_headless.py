@@ -94,6 +94,31 @@ def test_widths_preserved_on_set_data():
     assert m.get_width("a") == 333
 
 
+def test_to_dataframe_index_reset_vs_preserve():
+    src = pd.DataFrame({"a": [1, 2]}, index=["x", "y"])
+    # default: index reset to 0..n-1, source untouched
+    out = TableDataModel.to_dataframe(src)
+    assert list(out.index) == [0, 1]
+    assert list(src.index) == ["x", "y"]  # input not mutated
+    # preserve: original labels kept
+    kept = TableDataModel.to_dataframe(src, preserve_index=True)
+    assert list(kept.index) == ["x", "y"]
+
+
+def test_model_label_helpers():
+    m = TableDataModel(pd.DataFrame({"a": [10, 20, 30]}, index=["p", "q", "r"]),
+                       preserve_index=True)
+    assert m.index_labels == ["p", "q", "r"]
+    assert m.label_at(1) == "q"
+    assert m.df.iloc[1]["a"] == 20            # positional access still works
+    assert m.df.loc["r"]["a"] == 30           # label access works
+    # a named index drives the gutter header
+    df2 = pd.DataFrame({"a": [1]}); df2.index.name = "uid"
+    m2 = TableDataModel(df2, preserve_index=True)
+    assert m2.index_name == "uid"
+    assert TableDataModel(pd.DataFrame({"a": [1]})).index_name == "#"
+
+
 # -- selection -----------------------------------------------------------
 def test_selection_modes():
     s = SelectionManager(SelectionMode.SINGLE)
@@ -136,6 +161,56 @@ def test_merge_rejects_mismatched_originals():
         assert False, "should reject mismatched originals"
     except ValueError:
         pass
+
+
+# -- GUI integration (skipped when no display / Tk) ----------------------
+def _withdrawn_root():
+    """A hidden Tk root, or None if Tk can't initialise (headless CI)."""
+    import tkinter as tk
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        return None
+    root.withdraw()
+    return root
+
+
+def test_index_gutter_and_get_row():
+    root = _withdrawn_root()
+    if root is None:
+        return  # no display -> treated as pass/skip
+    from infinity_treeview import Checkbox, HeaderCheckboxPlugin, InfinityTable
+    try:
+        df = pd.DataFrame({"name": [f"r{i}" for i in range(5)]},
+                          index=["a", "b", "c", "d", "e"])
+        table = InfinityTable(root, df, visible_rows=3, show_index=True,
+                              infinity_scroll=True, head_tail_connect=True,
+                              plugins=[HeaderCheckboxPlugin()])
+        table.pack()
+        root.update_idletasks()
+
+        assert table.index_labels == ["a", "b", "c", "d", "e"]
+        assert [l.cget("text") for l in table.view.gutter_labels] == ["a", "b", "c"]
+
+        table.set_index_mode("position")
+        root.update_idletasks()
+        assert [l.cget("text") for l in table.view.gutter_labels] == ["0", "1", "2"]
+
+        # wrap-around shows a repeated position in the gutter
+        table.start_index = 4
+        table.view.refresh()
+        assert [l.cget("text") for l in table.view.gutter_labels] == ["4", "0", "1"]
+
+        assert table.get_row("c")["name"] == "r2"      # .loc
+        assert table.get_row_at(2)["name"] == "r2"     # .iloc
+
+        # checkboxes are the zero-dep Canvas widget, not ttk
+        deco = table.header_decorator
+        assert isinstance(deco._select_all_chk, Checkbox)
+        assert any(isinstance(w, Checkbox)
+                   for cell in deco._cells for w in cell.winfo_children())
+    finally:
+        root.destroy()
 
 
 def _run_all():

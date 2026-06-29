@@ -1,5 +1,5 @@
 # Infinity TreeView
-![alt text](demo_picture.png)
+![alt text](docs/src/demo_picture.png)
 ```
 一個輕量、可虛擬捲動的 Tkinter 表格元件。
 以 Model / View / Hooks / Selection 分層，外掛採 composition（非 mixin），
